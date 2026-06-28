@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Meeting Copilot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <!-- ── Header ── -->
+  <header class="header"> 
+    <div class="logo">
+      <span class="logo-dot"></span>
+      <span>Meeting Copilot</span>
+    </div>
+    <span class="header-badge">BETA · v0.1</span>
+  </header>
+
+  <!-- ── Hero ── -->
+  <main class="main">
+    <section class="hero">
+      <p class="hero-eyebrow">AI-powered</p>
+      <h1 class="hero-title">Toplantını&nbsp;anlında&nbsp;özetle.</h1>
+      <p class="hero-sub">Transkripti yapıştır — özet ve aksiyon maddeleri saniyeler içinde hazır.</p>
+    </section>
+
+    <!-- ── Input card ── -->
+    <div class="card input-card">
+      <div class="audio-upload">
+        <span class="label">Ses Dosyası Yükle</span>
+        <label class="dropzone" id="audioDropzone" for="audioFile">
+          <input
+            type="file"
+            id="audioFile"
+            class="audio-file-input"
+            accept="audio/*,.mp3,.wav,.m4a"
+          />
+
+          <div class="dropzone-empty" id="dropzoneEmpty">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <p class="dropzone-title">Ses dosyanı sürükle veya bilgisayardan seç</p>
+            <p class="dropzone-sub">MP3 · WAV · M4A — Whisper API ile otomatik transkript</p>
+          </div>
+
+          <div class="dropzone-file hidden" id="dropzoneFile">
+            <div class="file-preview">
+              <div class="file-icon" aria-hidden="true">♫</div>
+              <div class="file-meta">
+                <span class="file-name" id="audioFileName">—</span>
+                <span class="file-size" id="audioFileSize">—</span>
+              </div>
+            </div>
+            <button type="button" class="btn-clear-file" id="clearAudioBtn" title="Dosyayı kaldır" aria-label="Dosyayı kaldır">✕</button>
+          </div>
+        </label>
+      </div>
+
+      <label class="label" for="transcript">Toplantı Transkripti</label>
+      <textarea
+        id="transcript"
+        class="textarea"
+        placeholder="Toplantı notunu veya ses dökümünü buraya yapıştır…&#10;&#10;Örnek: 'Bugünkü sprint toplantısında ekip 3 yeni özelliği tartıştı. Ahmet, ödeme modülünü haftaya teslim edecek. Elif, tasarım güncellemelerini bugün göndermesi gerekiyor…'"
+        rows="9"
+        spellcheck="false"
+      ></textarea>
+
+      <div class="input-footer">
+        <span class="char-counter" id="charCount">0 kelime</span>
+        <button class="btn-primary" id="processBtn" onclick="processTranscript()">
+          <span class="btn-text">Analiz Et</span>
+          <span class="btn-icon">→</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Sample prompt chips ── -->
+    <div class="chips">
+      <span class="chip-label">Hızlı deneme:</span>
+      <button class="chip" onclick="loadSample('tr')">Türkçe örnek</button>
+      <button class="chip" onclick="loadSample('en')">English sample</button>
+    </div>
+
+    <!-- ── Error banner ── -->
+    <div id="errorBanner" class="error-banner hidden">
+      <span id="errorText"></span>
+    </div>
+
+    <!-- ── Loading ── -->
+    <div id="loadingState" class="loading hidden">
+      <div class="spinner"></div>
+      <span id="loadingText">Yapay zeka işliyor…</span>
+    </div>
+
+    <!-- ── Results ── -->
+    <div id="results" class="results hidden">
+      <div class="results-grid">
+
+        <!-- Summary -->
+        <div class="result-card">
+          <div class="result-header">
+            <div class="result-icon summary-icon">✦</div>
+            <div>
+              <h2 class="result-title">Özet</h2>
+              <p class="result-subtitle">Toplantının ana çıktıları</p>
+            </div>
+          </div>
+          <div id="summaryContent" class="result-content"></div>
+        </div>
+
+        <!-- Action Items -->
+        <div class="result-card">
+          <div class="result-header">
+            <div class="result-icon action-icon">◈</div>
+            <div>
+              <h2 class="result-title">Aksiyon Maddeleri</h2>
+              <p class="result-subtitle">Yapılacaklar listesi</p>
+            </div>
+          </div>
+          <ul id="actionsContent" class="action-list"></ul>
+        </div>
+
+      </div>
+
+      <div class="results-footer">
+        <button class="btn-ghost" onclick="copyResults()">📋 Sonuçları kopyala</button>
+        <button class="btn-ghost" onclick="reset()">↺ Yeni analiz</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- ── Footer ── -->
+  <footer class="footer">
+    <span>Whisper API ile ses transkripsiyonu aktif</span>
+    <span>·</span>
+    <span>Özet ve aksiyon maddeleri otomatik oluşturulur</span>
+  </footer>
+
+  <script>
+    const SAMPLES = {
+      tr: `Bugünkü ürün geliştirme toplantısında üç ana konu ele alındı.
+
+Birinci konu olarak ödeme modülündeki bug tartışıldı. Ahmet, bu sorunu Cuma gününe kadar düzeltecek ve test ortamında doğrulayacak. Müşterilere otomatik bildirim gönderilmesi gerekiyor.
+
+İkinci konu yeni kullanıcı onboarding akışıydı. Elif, kullanıcı araştırması sonuçlarını Salı günü ekiple paylaşacak. Tasarım güncellemeleri bu hafta içinde tamamlanması lazım.
+
+Son olarak Q3 hedefleri gözden geçirildi. Tüm ekip üyelerinin haftalık ilerleme raporu hazırlaması gerekiyor. Bir sonraki toplantı Perşembe günü saat 14:00'te yapılacak.`,
+
+      en: `In today's product standup we covered three main areas.
+
+First, the payment module bug was discussed. John will fix the issue by Friday and verify it in the staging environment. The team should send automated notifications to affected customers.
+
+Second, we reviewed the new user onboarding flow. Sarah needs to share user research findings with the team on Tuesday. Design updates must be completed this week.
+
+Finally, Q3 targets were reviewed. All team members must prepare weekly progress reports. The next meeting is scheduled for Thursday at 2pm.`
+    };
+
+    const textarea = document.getElementById("transcript");
+    const audioFileInput = document.getElementById("audioFile");
+    const audioDropzone = document.getElementById("audioDropzone");
+    const dropzoneEmpty = document.getElementById("dropzoneEmpty");
+    const dropzoneFile = document.getElementById("dropzoneFile");
+    const audioFileName = document.getElementById("audioFileName");
+    const audioFileSize = document.getElementById("audioFileSize");
+    const clearAudioBtn = document.getElementById("clearAudioBtn");
+    const ALLOWED_AUDIO_EXTENSIONS = [".mp3", ".wav", ".m4a"];
+
+    textarea.addEventListener("input", () => {
+      const words = textarea.value.trim().split(/\s+/).filter(Boolean).length;
+      document.getElementById("charCount").textContent = `${words} kelime`;
+    });
+
+    audioFileInput.addEventListener("change", () => {
+      const file = audioFileInput.files[0];
+      if (file) processAudioFile(file);
+    });
+
+    clearAudioBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      clearAudioSelection();
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      audioDropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        if (!audioFileInput.disabled) audioDropzone.classList.add("dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evt) => {
+      audioDropzone.addEventListener(evt, () => {
+        audioDropzone.classList.remove("dragover");
+      });
+    });
+
+    audioDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      if (audioFileInput.disabled) return;
+      const file = e.dataTransfer.files[0];
+      if (file) processAudioFile(file);
+    });
+
+    function getFileExtension(filename) {
+      const dot = filename.lastIndexOf(".");
+      return dot === -1 ? "" : filename.slice(dot).toLowerCase();
+    }
+
+    function formatFileSize(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function showDropzoneFile(file) {
+      audioFileName.textContent = file.name;
+      audioFileSize.textContent = formatFileSize(file.size);
+      dropzoneEmpty.classList.add("hidden");
+      dropzoneFile.classList.remove("hidden");
+      audioDropzone.classList.add("has-file");
+    }
+
+    function showDropzoneEmpty() {
+      dropzoneEmpty.classList.remove("hidden");
+      dropzoneFile.classList.add("hidden");
+      audioDropzone.classList.remove("has-file");
+    }
+
+    function clearAudioSelection() {
+      audioFileInput.value = "";
+      showDropzoneEmpty();
+    }
+
+    async function processAudioFile(file) {
+      const ext = getFileExtension(file.name);
+      if (!ALLOWED_AUDIO_EXTENSIONS.includes(ext)) {
+        clearAudioSelection();
+        showError("Lütfen .mp3, .wav veya .m4a formatında bir ses dosyası seçin.");
+        return;
+      }
+
+      showDropzoneFile(file);
+      hideError();
+      hide("results");
+      setLoadingText("Ses dosyası transkribe ediliyor…");
+      show("loadingState");
+      setAudioInputDisabled(true);
+      setBtn(true);
+
+      try {
+        const form = new FormData();
+        form.append("audio", file);
+
+        const res = await fetch("/transcribe", { method: "POST", body: form });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showError(data.error || "Transkripsiyon sırasında bir hata oluştu.");
+          clearAudioSelection();
+          return;
+        }
+
+        textarea.value = data.transcript;
+        textarea.dispatchEvent(new Event("input"));
+        textarea.focus();
+      } catch (e) {
+        showError("Sunucuya ulaşılamadı. Uygulamanın çalıştığından emin ol.");
+        clearAudioSelection();
+      } finally {
+        hide("loadingState");
+        setLoadingText("Yapay zeka işliyor…");
+        setAudioInputDisabled(false);
+        setBtn(false);
+      }
+    }
+
+    function loadSample(lang) {
+      textarea.value = SAMPLES[lang];
+      textarea.dispatchEvent(new Event("input"));
+      textarea.focus();
+    }
+
+    async function processTranscript() {
+      const text = textarea.value.trim();
+      hideError();
+      hide("results");
+
+      if (!text) { showError("Lütfen bir metin girin."); return; }
+      if (text.split(/\s+/).length < 5) { showError("Daha uzun bir metin girin (en az 5 kelime)."); return; }
+
+      setLoadingText("Yapay zeka işliyor…");
+      show("loadingState");
+      setBtn(true);
+
+      try {
+        const form = new FormData();
+        form.append("transcript", text);
+
+        const res = await fetch("/process", { method: "POST", body: form });
+        const data = await res.json();
+
+        if (!res.ok) { showError(data.error || "Bir hata oluştu."); return; }
+
+        renderResults(data);
+      } catch (e) {
+        showError("Sunucuya ulaşılamadı. Uygulamanın çalıştığından emin ol.");
+      } finally {
+        hide("loadingState");
+        setBtn(false);
+      }
+    }
+
+    function renderResults(data) {
+      const summary = data.ozet || data.summary;
+      const action_items = data.aksiyon_maddeleri || data.action_items || [];
+
+      document.getElementById("summaryContent").textContent = summary;
+
+      const ul = document.getElementById("actionsContent");
+      ul.innerHTML = "";
+      action_items.forEach((item, i) => {
+        const li = document.createElement("li");
+        li.className = "action-item";
+        li.innerHTML = `<span class="action-num">${String(i + 1).padStart(2, "0")}</span><span>${item}</span>`;
+        ul.appendChild(li);
+      });
+
+      show("results");
+      document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function copyResults() {
+      const summary = document.getElementById("summaryContent").textContent;
+      const items = [...document.querySelectorAll(".action-item span:last-child")].map(s => "• " + s.textContent).join("\n");
+      const text = `ÖZET\n${summary}\n\nAKSİYON MADDELERİ\n${items}`;
+      navigator.clipboard.writeText(text).then(() => alert("Panoya kopyalandı!"));
+    }
+
+    function reset() {
+      textarea.value = "";
+      clearAudioSelection();
+      textarea.dispatchEvent(new Event("input"));
+      hide("results");
+      textarea.focus();
+    }
+
+    function showError(msg) { document.getElementById("errorText").textContent = msg; show("errorBanner"); }
+    function hideError() { hide("errorBanner"); }
+    function show(id) { document.getElementById(id).classList.remove("hidden"); }
+    function hide(id) { document.getElementById(id).classList.add("hidden"); }
+    function setBtn(loading) {
+      const btn = document.getElementById("processBtn");
+      btn.disabled = loading;
+      btn.querySelector(".btn-text").textContent = loading ? "İşleniyor…" : "Analiz Et";
+    }
+    function setLoadingText(msg) {
+      document.getElementById("loadingText").textContent = msg;
+    }
+    function setAudioInputDisabled(disabled) {
+      audioFileInput.disabled = disabled;
+      audioDropzone.classList.toggle("is-loading", disabled);
+    }
+  </script>
+</body>
+</html>
